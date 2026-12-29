@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <title>Bogged</title>
-<meta name="claude:search" content="Bogged is a Queensland tide and sun times app. Pick a pin on the map, or tap any stretch of coast, to see a one, three or five day tide curve drawn over the sky from first light to last light, with a seven-day table of high tides, low tides, sunrise and sunset. A tide chart and tide clock.">
+<meta name="claude:search" content="Bogged is a Queensland tide and sun times app. Pick a pin on the map, or tap any stretch of coast, to see a one, three or five day tide curve drawn over the sky from first light to last light, with hourly temperature and chance of rain, and a seven-day table of tides, sun times and weather. A tide chart and tide clock.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#07545c">
 <meta name="author" content="Built by JP and his Claude">
-<meta name="description" content="Check the tide before you get bogged. Queensland tides, sunrise and sunset on one graph.">
-<meta property="og:title" content="Bogged"><meta property="og:description" content="Check the tide before you get bogged. Queensland tides, sunrise and sunset on one graph.">
+<meta name="description" content="Check the tide before you get bogged. Queensland tides, sun, temperature and rain on one graph.">
+<meta property="og:title" content="Bogged"><meta property="og:description" content="Check the tide before you get bogged. Queensland tides, sun, temperature and rain on one graph.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon-apple.png">
 <link rel="stylesheet" href="leaflet.css">
@@ -49,7 +49,7 @@ header button{padding:0 10px;font-size:15px;background:#ffffff1f;border-color:#f
 main{padding:16px;max-width:900px}
 @media(min-width:900px){#wrap{grid-template-columns:minmax(320px,5fr) minmax(0,7fr)}#map{position:sticky;top:0;height:calc(100vh - 64px)}main{padding:24px 32px}}
 </style>
-<header><img src="icon.png" alt="" width="48" height="48"><h1>Bogged<small>Qld tides and sun times</small></h1><button id="near">Near me</button><button id="share">Share</button></header>
+<header><img src="icon.png" alt="" width="48" height="48"><h1>Bogged<small>Qld tides, sun and weather</small></h1><button id="near">Near me</button><button id="share">Share</button></header>
 <div id="wrap">
 <div id="map" role="application" aria-label="Map of Queensland tide spots"></div>
 <main>
@@ -66,6 +66,8 @@ main{padding:16px;max-width:900px}
 #gbox{margin-inline:-16px;position:relative}
 @media(min-width:900px){#gbox{margin-inline:0;border-radius:14px;overflow:hidden}}
 #g{display:block;width:100%;height:320px;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+#g.wx{height:440px}
+#wx{font-size:14px;color:var(--soft)}
 #read{font-weight:600;padding:8px 0 0;min-height:32px}
 .sun{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;margin-top:10px;background:var(--line);border-block:1px solid var(--line)}
 .sun div{background:var(--bg);padding:10px 4px;text-align:center;font-size:13px;color:var(--soft)}.sun b{display:block;font-size:17px;color:var(--ink);white-space:nowrap}
@@ -79,7 +81,7 @@ main{padding:16px;max-width:900px}
 <div id="days"><button class="step" id="prev" aria-label="Earlier">‹</button><input type="date" id="date" aria-label="Date"><button class="step" id="next" aria-label="Later">›</button><button id="today">Today</button></div>
 <div id="span" role="group" aria-label="Days on the graph"><button data-n="1">1 day</button><button data-n="3">3 days</button><button data-n="5">5 days</button></div>
 <div id="gbox"><svg id="g" role="img" aria-label="Tide height through the day with sunrise and sunset"></svg></div>
-<p id="read"></p>
+<p id="read"></p><p id="wx"></p>
 <div class="sun" id="sun"></div>
 <style>
 h3{font-size:22px;font-weight:800;margin:32px 0 6px}
@@ -95,7 +97,7 @@ footer{margin-top:28px;font-size:14px;color:var(--soft);display:grid;gap:10px;pa
 <footer>
 <p><b>A guide only, not for navigation.</b> Tides are calculated, so wind, swell and air pressure can move the real water level and time. Heights are above the local gauge's low-water zero. All times are Queensland time.</p>
 <p id="ww"></p>
-<p>Tide data: TICON-4 (Hart-Davis, Dettmering and Seitz, 2025, <a href="https://doi.org/10.17882/109129">SEANOE</a>) by way of the <a href="https://github.com/openwatersio/tide-database">Neaps tide database</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, trimmed and rounded. Differences for smaller places: <a href="https://www.msq.qld.gov.au/tides/tide-tables">Maritime Safety Queensland</a> 2026 tide tables. Map and coastline © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</p>
+<p>Tide data: TICON-4 (Hart-Davis, Dettmering and Seitz, 2025, <a href="https://doi.org/10.17882/109129">SEANOE</a>) by way of the <a href="https://github.com/openwatersio/tide-database">Neaps tide database</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, trimmed and rounded. Differences for smaller places: <a href="https://www.msq.qld.gov.au/tides/tide-tables">Maritime Safety Queensland</a> 2026 tide tables. Weather by <a href="https://open-meteo.com/">Open-Meteo.com</a>, CC BY 4.0. Map and coastline © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</p>
 <p id="by">Built by JP and his Claude</p>
 </footer>
 </main>
@@ -303,7 +305,40 @@ function list(){
 $('pick').onchange=e=>choose(spots.find(s=>s.id===e.target.value),true);
 
 /* ---- drawing */
+/* ---- weather: hourly temperature and chance of rain from Open-Meteo. The last forecast for each spot is kept for when there is no reception. */
+const WK='bogged-weather',LIVE=!/claude/.test(location.hostname);
+let wx={};try{wx=JSON.parse(localStorage.getItem(WK))||{}}catch{}
+const wbusy=new Set(),wfail={},wkey=s=>s.lat.toFixed(2)+','+s.lon.toFixed(2);
+async function loadWx(s){
+  const k=wkey(s),now=Date.now();
+  if(!LIVE||wbusy.has(k)||now-(wx[k]?.at||0)<H||now-(wfail[k]||0)<12e4)return;
+  wbusy.add(k);
+  try{
+    const [la,lo]=k.split(','),r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&hourly=temperature_2m,precipitation_probability&past_days=1&forecast_days=16&timeformat=unixtime&timezone=GMT`,{signal:AbortSignal.timeout(12000)});
+    if(!r.ok)throw r.status;
+    const j=(await r.json()).hourly;if(!j?.time?.length)throw 0;
+    wx[k]={at:Date.now(),t0:j.time[0]*1000,c:j.temperature_2m,p:j.precipitation_probability};
+    const keep=Object.entries(wx).sort((a,b)=>b[1].at-a[1].at).slice(0,15);wx=Object.fromEntries(keep);
+    try{localStorage.setItem(WK,JSON.stringify(wx))}catch{}
+  }catch{wfail[k]=Date.now()}
+  wbusy.delete(k);if(cur&&wkey(cur)===k)draw();
+}
+const num=v=>typeof v==='number'&&isFinite(v);
+/* hours of forecast between two times */
+function hours(s,a,b){const w=wx[wkey(s)],o=[];if(!w)return o;
+  for(let i=Math.max(0,Math.ceil((a-w.t0)/H));i<w.c.length&&w.t0+i*H<=b;i++)if(num(w.c[i]))o.push({t:w.t0+i*H,c:w.c[i],p:num(w.p?.[i])?w.p[i]:null});return o}
+const wAt=(s,t)=>{const h=hours(s,t-H,t+H),a=h.filter(x=>x.t<=t).pop(),b=h.find(x=>x.t>t);if(!a||!b)return null;return{c:a.c+(b.c-a.c)*(t-a.t)/(b.t-a.t),p:a.p}};
+const peak=(h,f)=>h.reduce((m,x)=>f(x)>f(m)?x:m,h[0]);
+const wSay=w=>w?`${Math.round(w.c)}°${w.p==null?'':`, ${Math.round(w.p)}% chance of rain`}`:'';
+function wNote(s){
+  const w=wx[wkey(s)],now=Date.now();
+  if(!LIVE)return 'Temperature and rain show on the live site, not in this preview.';
+  if(!w)return wbusy.has(wkey(s))?'Getting the weather…':'No weather yet. It needs reception the first time you open a spot.';
+  if(!hours(s,day,day+span*D-1).length)return day<now?'No weather for past days.':'The forecast only goes about two weeks ahead, so this shows tides and sun only.';
+  return `Red is temperature, blue is chance of rain. Forecast from ${day0(w.at)===day0(now)?'':dname(w.at)+', '}${clock(w.at)}.`;
+}
 function draw(){
+  loadWx(cur);
   const s=cur,now=Date.now(),isToday=day<=now&&now<day+span*D;
   $('place').textContent=s.name;
   $('basis').textContent=s.mine?`Estimate from ${s.from}, ${s.dist<1?'under 1':Math.round(s.dist)} km away.${s.dist>40?' That is a long way, so treat the tide as rough.':''} Sun times are for this exact spot.`:s.base?`Adjusted from the ${gauges.find(g=>g.id===s.base).name} gauge ${s.src==='ww'?'to match WillyWeather':s.src==='msq'?'using Maritime Safety Queensland’s differences':'using the tide at '+s.like}.`:'Calculated from this gauge’s own records.';
@@ -312,17 +347,19 @@ function draw(){
   curve=makeCurve(s,day,span);$('sun').hidden=span>1;
   document.querySelectorAll('#span button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===span));
   const live=isToday?curve:makeCurve(s,day0(now)),nx=live.ex.find(e=>e.t>now);
-  $('now').textContent=`${live.at(now).toFixed(1)} m now and ${nx.high?'rising':'falling'}. ${nx.high?'High':'Low'} at ${clock(nx.t)}${day0(nx.t)>day0(now)?' tomorrow':''}.`;
+  $('now').textContent=`${live.at(now).toFixed(1)} m now and ${nx.high?'rising':'falling'}. ${nx.high?'High':'Low'} at ${clock(nx.t)}${day0(nx.t)>day0(now)?' tomorrow':''}.`+(wAt(s,now)?` ${wSay(wAt(s,now))}.`:'');
+  $('wx').textContent=wNote(s);
   graph();
   const u=sun(day,s);$('sun').innerHTML=[['First light',u.fl],['Sunrise',u.sr],['Sunset',u.ss],['Last light',u.ll]].map(([n,t])=>`<div>${n}<b>${clock(t)}</b></div>`).join('');
   const wk=extremes(s,day,day+7*D);
-  $('week').innerHTML=[0,1,2,3,4,5,6].map(i=>{const t=day+i*D,v=sun(t,s);return `<button class="d${i<span?' on':''}" data-t="${t}"><strong>${dname(t)}</strong>${wk.filter(e=>e.t>=t&&e.t<t+D).map(e=>`<span class="${e.high?'h':''}">${e.high?'High':'Low'} ${clock(e.t)}, ${m2(e.v)}</span>`).join('')}<small>Sunrise ${clock(v.sr)}, sunset ${clock(v.ss)}</small></button>`}).join('');
+  $('week').innerHTML=[0,1,2,3,4,5,6].map(i=>{const t=day+i*D,v=sun(t,s);return `<button class="d${i<span?' on':''}" data-t="${t}"><strong>${dname(t)}</strong>${wk.filter(e=>e.t>=t&&e.t<t+D).map(e=>`<span class="${e.high?'h':''}">${e.high?'High':'Low'} ${clock(e.t)}, ${m2(e.v)}</span>`).join('')}<small>Sunrise ${clock(v.sr)}, sunset ${clock(v.ss)}</small>${(h=>{if(h.length<18)return '';const c=h.map(x=>x.c),p=h.filter(x=>x.p!=null).map(x=>x.p);return `<small>${Math.round(Math.min(...c))}° to ${Math.round(Math.max(...c))}°${p.length?`, up to ${Math.round(Math.max(...p))}% chance of rain`:''}</small>`})(hours(s,t,t+D-1))}</button>`}).join('');
   const a=document.createElement('a');a.href='https://tides.willyweather.com.au/'+(WW[s.id]?WW[s.id]+'.html':'');a.textContent=WW[s.id]?`${s.name} on WillyWeather`:'WillyWeather tides';
   $('ww').replaceChildren('Compare with ',a,'.');
 }
 function graph(){
-  const el=$('g'),W=el.clientWidth,Ht=el.clientHeight;if(!W||!curve)return;
-  const {ex,at,t0,s,n}=curve,T=n*D,pw=W/n,many=n>1,b=28,top=many?66:34,X=t=>(t-t0)/T*W;
+  const el=$('g'),W=el.clientWidth;if(!W||!curve)return;
+  const {ex,at,t0,s,n}=curve,T=n*D,wh=hours(s,t0,t0+T);el.classList.toggle('wx',wh.length>1);
+  const Ht=el.clientHeight,pw=W/n,many=n>1,b=28,wy=many?64:36,top=(many?66:34)+(wh.length>1?120:0),X=t=>(t-t0)/T*W;
   const days=Array.from({length:n},(_,i)=>({t:t0+i*D,u:sun(t0+i*D,s)}));
   const all=[];for(let t=t0;t<=t0+T;t+=6e5)all.push([t,at(t)]);
   const vs=all.map(a=>a[1]),mx=Math.max(...vs),mn=Math.min(...vs,0),y0=Ht-b-(many?40:14),y1=top+(many?40:52),Y=v=>y0-(v-mn)/(mx-mn||1)*(y0-y1-10);
@@ -341,6 +378,21 @@ function graph(){
   for(let i=0;i<n;i++)for(const h of many?(pw<110?[12]:[6,12,18]):[3,6,9,12,15,18,21])o+=`<text x="${X(t0+i*D+h*H)}" y="${Ht-9}" text-anchor="middle" font-size="13" fill="#fff" opacity="${many?.8:1}">${h%12||12}${h<12?'am':'pm'}</text>`;
   const now=Date.now(),mk=scrub??(now>=t0&&now<t0+T?now:null);
   if(mk!=null)o+=`<line x1="${X(mk)}" x2="${X(mk)}" y1="${many?60:30}" y2="${Ht-b}" stroke="#ff5533" stroke-width="2.5"/>`;
+  if(wh.length>1){
+    const cs=wh.map(x=>x.c),hi=Math.max(...cs),lo=Math.min(...cs),mid=(hi+lo)/2,rg=Math.max(6,hi-lo),TY=v=>wy+33-(v-mid)/rg*28,ry=wy+104,bw=pw/24;
+    const tx=(x,y,t,str,w=700)=>`<text x="${Math.max(15,Math.min(W-15,x))}" y="${y}" text-anchor="middle" font-size="13" font-weight="${w}" fill="${ink(t)}" paint-order="stroke" stroke-linejoin="round" stroke-width="3" stroke="${ink(t)==='#fff'?'#16224f':'#ffe9b0'}">${str}</text>`;
+    for(const x of wh)if(x.p>0&&x.t<t0+T)o+=`<rect x="${X(x.t).toFixed(1)}" y="${(ry-x.p*.32).toFixed(1)}" width="${(bw*(many?1:.86)).toFixed(2)}" height="${(x.p*.32).toFixed(1)}" fill="#2468e8" opacity=".85"/>`;
+    o+=`<line x1="0" x2="${W}" y1="${ry}" y2="${ry}" stroke="#2468e8" stroke-width="1.5"/>`;
+    const line=wh.map((x,i)=>(i?'L':'M')+X(x.t).toFixed(1)+' '+TY(x.c).toFixed(1)).join('');
+    o+=`<path d="${line}" fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round" opacity=".75"/><path d="${line}" fill="none" stroke="#d11f3a" stroke-width="3" stroke-linejoin="round"/>`;
+    if(many)for(const {t} of days){const h=wh.filter(x=>x.t>=t&&x.t<t+D);if(h.length<12)continue;
+      const H1=peak(h,x=>x.c),L1=peak(h,x=>-x.c),pr=h.filter(x=>x.p!=null);
+      o+=tx(X(H1.t),TY(H1.c)-7,H1.t,Math.round(H1.c)+'°')+tx(X(L1.t),TY(L1.c)+16,L1.t,Math.round(L1.c)+'°');
+      if(pr.length)o+=tx(X(t+D/2),ry+15,t+D/2,Math.round(peak(pr,x=>x.p).p)+'%')}
+    else for(let k=3;k<24;k+=3){const t=t0+k*H,x=wh.find(x=>x.t===t),pr=wh.filter(x=>x.p!=null&&x.t>=t-H&&x.t<=t+H);
+      if(x)o+=tx(X(t),TY(x.c)-7,t,Math.round(x.c)+'°');if(pr.length)o+=tx(X(t),ry+15,t,Math.round(peak(pr,x=>x.p).p)+'%')}
+    if(!many)o+=`<g font-size="13" font-weight="600" fill="#fff"><text x="6" y="${wy+8}">Temp</text><text x="6" y="${wy+70}">Rain</text></g>`;
+  }
   const edge=many?(pw<110?16:25):34;
   for(const e of ex.filter(e=>e.t>=t0&&e.t<t0+T)){
     const x=X(e.t),y=Y(e.v),tx=Math.max(edge,Math.min(W-edge,x)),under=many&&!e.high,c=under?'#fff':ink(t0+tx/W*T),ys=many?(under?[y+18,y+33]:[y-25,y-10]):[y-34,y-18];
@@ -348,7 +400,7 @@ function graph(){
   }
   if(mk!=null)o+=`<circle cx="${X(mk)}" cy="${Y(at(mk))}" r="${many?6:8}" fill="#fff" stroke="#ff5533" stroke-width="${many?3:4}"/>`;
   el.innerHTML=o;
-  $('read').textContent=mk==null?'Slide along the graph to read any time.':scrub==null?'The marker shows now. Slide along the graph to read any time.':`${many?dname(mk).replace(/^(...)\w*/,'$1')+', ':''}${clock(mk)}: ${m2(at(mk))}, ${ex.find(e=>e.t>mk).high?'rising':'falling'}`;
+  $('read').textContent=mk==null?'Slide along the graph to read any time.':scrub==null?'The marker shows now. Slide along the graph to read any time.':`${many?dname(mk).replace(/^(...)\w*/,'$1')+', ':''}${clock(mk)}: ${m2(at(mk))}, ${ex.find(e=>e.t>mk).high?'rising':'falling'}${wAt(s,mk)?'. '+wSay(wAt(s,mk)):''}`;
 }
 const sc=e=>{const r=$('g').getBoundingClientRect();scrub=curve.t0+Math.max(0,Math.min(.9999,(e.clientX-r.left)/r.width))*curve.n*D;graph()};
 $('g').onpointerdown=e=>{if(!curve)return;$('g').setPointerCapture(e.pointerId);sc(e)};
