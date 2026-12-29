@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<title>Bogged</title>
+<meta name="claude:search" content="Bogged is a Queensland tide and sun times app. Pick a pin on the map, or tap any stretch of coast, to see a one, three or five day tide curve drawn over the sky from first light to last light, with a seven-day table of high tides, low tides, sunrise and sunset. A tide chart and tide clock.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#07545c">
+<meta name="author" content="Built by Jp and his Claude">
+<meta name="description" content="Check the tide before you get bogged. Queensland tides, sunrise and sunset on one graph.">
+<meta property="og:title" content="Bogged"><meta property="og:description" content="Check the tide before you get bogged. Queensland tides, sunrise and sunset on one graph.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon-apple.png">
+<link rel="stylesheet" href="leaflet.css">
+<style>
+:root{color-scheme:light dark;--sea:#07545c;--pin:#ff5533;--bg:light-dark(#fff,#04282d);--ink:light-dark(#08282c,#eefaf8);--soft:light-dark(#4b666a,#a5c6c6);--line:light-dark(#d3e2e1,#17474d);--fill:light-dark(#e3f3f0,#0a3b41);--act:light-dark(#07545c,#8fe3d6);--on:light-dark(#fff,#04282d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+h1,h2,h3,p{margin:0}h1,h2,h3{line-height:1.1}
+button,select,input{font:inherit;font-size:16px;color:inherit;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 14px}
+button{cursor:pointer;font-weight:600}button.main{background:var(--act);color:var(--on);border-color:transparent}
+:focus-visible{outline:3px solid var(--pin);outline-offset:2px}
+a{color:var(--act)}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--sea);color:#fff;display:flex;align-items:center;gap:8px;padding:10px 16px}
+header h1{font-size:26px;white-space:nowrap;font-weight:800;flex:1}
+header small{display:block;font-size:13px;font-weight:500;opacity:.85;margin-top:2px;white-space:normal;line-height:1.2}
+header button{padding:0 11px;background:#ffffff1f;border-color:#ffffff40;color:#fff}
+#wrap{display:grid;grid-template-columns:minmax(0,1fr)}
+#map{height:42vh;min-height:290px;background:#7cc4c6;z-index:0}
+#map .leaflet-control-attribution{font-size:11px}
+.pin{display:grid;place-items:center}
+.pin i{width:18px;height:18px;border-radius:50% 50% 50% 0;rotate:-45deg;background:var(--sea);border:2px solid #fff;box-shadow:0 1px 4px #0007}
+.pin.mine i{background:#6a3fb5}
+.pin.on i{background:var(--pin);width:28px;height:28px;border-width:3px}
+.pin.on{z-index:999!important}
+.far .pin:not(.on) i{width:12px;height:12px;border-width:1.5px}
+.lab{white-space:nowrap;pointer-events:none!important;font:600 13px/16px system-ui,sans-serif;color:#3c3215;text-shadow:0 0 3px #f9ecc6,0 0 3px #f9ecc6,0 0 2px #f9ecc6}
+.lab.big{font-size:15px;font-weight:800}.lab.sea{color:#07545c;font-style:italic;text-shadow:0 0 3px #a9dcdc,0 0 3px #a9dcdc}
+.lab.spot{color:#07383e;font-weight:700;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff,0 0 2px #fff}
+.leaflet-tooltip{font:600 13px/1.2 system-ui,sans-serif;color:#08282c}
+main{padding:16px;max-width:900px}
+@media(min-width:900px){#wrap{grid-template-columns:minmax(320px,5fr) minmax(0,7fr)}#map{position:sticky;top:0;height:calc(100vh - 64px)}main{padding:24px 32px}}
+</style>
+<header><h1>Bogged<small>Queensland tides and sun times</small></h1><button id="near">Near me</button><button id="share">Share</button></header>
+<div id="wrap">
+<div id="map" role="application" aria-label="Map of Queensland tide spots"></div>
+<main>
+<style>
+#pick{width:100%;font-weight:600}
+#say{color:var(--soft);font-size:14px;margin-top:8px;min-height:0}
+#place{font-size:32px;font-weight:800;margin-top:18px}
+#basis{color:var(--soft);font-size:15px;margin-top:4px}
+#now{font-size:18px;font-weight:600;margin-top:10px}
+#save{display:flex;gap:8px;margin-top:12px}#save input{flex:1}
+#days{display:flex;gap:8px;margin:18px 0 10px}#days input{flex:1}
+#days .step{width:48px;padding:0;font-size:22px}
+#span{display:grid;grid-template-columns:repeat(3,1fr);margin-bottom:12px;border:1px solid var(--line);border-radius:10px;overflow:hidden}#span button{border:0;border-radius:0}#span button[aria-pressed=true]{background:var(--act);color:var(--on)}
+#gbox{margin-inline:-16px;position:relative}
+@media(min-width:900px){#gbox{margin-inline:0;border-radius:14px;overflow:hidden}}
+#g{display:block;width:100%;height:320px;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+#read{font-weight:600;padding:8px 0 0;min-height:32px}
+.sun{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;margin-top:10px;background:var(--line);border-block:1px solid var(--line)}
+.sun div{background:var(--bg);padding:10px 4px;text-align:center;font-size:13px;color:var(--soft)}.sun b{display:block;font-size:17px;color:var(--ink);white-space:nowrap}
+</style>
+<label for="pick" hidden>Choose a spot</label>
+<select id="pick" aria-label="Choose a spot"></select>
+<p id="say" role="status">Loading tide data…</p>
+<h2 id="place"></h2><p id="basis"></p><p id="now"></p>
+<form id="save" hidden><input id="nm" maxlength="40" placeholder="Name this spot" aria-label="Name this spot"><button class="main">Save pin</button></form>
+<button id="drop" hidden style="margin-top:12px">Remove this pin</button>
+<div id="days"><button class="step" id="prev" aria-label="Earlier">‹</button><input type="date" id="date" aria-label="Date"><button class="step" id="next" aria-label="Later">›</button><button id="today">Today</button></div>
+<div id="span" role="group" aria-label="Days on the graph"><button data-n="1">1 day</button><button data-n="3">3 days</button><button data-n="5">5 days</button></div>
+<div id="gbox"><svg id="g" role="img" aria-label="Tide height through the day with sunrise and sunset"></svg></div>
+<p id="read"></p>
+<div class="sun" id="sun"></div>
+<style>
+h3{font-size:22px;font-weight:800;margin:32px 0 6px}
+.d{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2px 14px;width:100%;text-align:left;font-weight:400;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 8px;background:none}
+.d.on{background:var(--fill)}
+.d strong{grid-column:1/-1;font-size:17px}
+.d .h{font-weight:700}.d span{white-space:nowrap}.d small{grid-column:1/-1;font-size:14px;color:var(--soft);margin-top:4px}
+#by{font-size:17px;font-weight:700;color:var(--ink);text-align:center;border-top:1px solid var(--line);padding-top:18px;margin-top:6px}
+footer{margin-top:28px;font-size:14px;color:var(--soft);display:grid;gap:10px;padding-bottom:24px}
+</style>
+<h3>Next seven days</h3>
+<div id="week"></div>
+<footer>
+<p><b>A guide only, not for navigation.</b> Tides are calculated, so wind, swell and air pressure can move the real water level and time. Heights are above the local gauge's low-water zero. All times are Queensland time.</p>
+<p id="ww"></p>
+<p>Tide data: TICON-4 (Hart-Davis, Dettmering and Seitz, 2025, <a href="https://doi.org/10.17882/109129">SEANOE</a>) by way of the <a href="https://github.com/openwatersio/tide-database">Neaps tide database</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, trimmed and rounded. Differences for smaller places: <a href="https://www.msq.qld.gov.au/tides/tide-tables">Maritime Safety Queensland</a> 2026 tide tables. Map and coastline © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</p>
+<p id="by">Built by Jp and his Claude</p>
+</footer>
+</main>
+</div>
+<script src="leaflet.js"></script>
+<script type="module">
+import {createTidePredictor} from './tide-predictor.js';
+const $=i=>document.getElementById(i), H=36e5, D=24*H, Q=10*H, rad=Math.PI/180;
+
+/* ---- Spots without a gauge of their own.
+   [id, name, lat, lon, gauge, high tide minutes later, low tide minutes later, height multiplier, height added, source]
+   ww  = tuned to WillyWeather tables, Sept 2026 to Jan 2027
+   msq = differences in Maritime Safety Queensland's 2026 tide tables
+   Minus minutes means earlier than the gauge. */
+const kg=(id,name,lat,lon)=>[id,name,lat,lon,'mooloolaba',-3,-12,.956,.226,'ww']; // K'gari ocean side: one tide, a minute or two apart
+const EXTRA=[
+ ['snapper-rocks','Snapper Rocks, Coolangatta',-28.162,153.55,'gold-coast',-26,-15,1.1,0,'msq'],
+ ['runaway-bay','Runaway Bay',-27.913,153.402,'gold-coast',31,52,.86,0,'msq'],
+ ['paradise-point','Paradise Point',-27.885,153.4,'gold-coast',83,83,.9,0,'msq'],
+ ['jacobs-well','Jacobs Well',-27.778,153.366,'brisbane-bar',28,18,.78,-.1,'msq'],
+ ['russell-island','Russell Island, Canaipa Point',-27.65,153.415,'brisbane-bar',31,42,1.06,0,'msq'],
+ ['redland-bay','Redland Bay',-27.613,153.305,'brisbane-bar',30,45,1.09,0,'msq'],
+ ['victoria-point','Victoria Point',-27.583,153.318,'brisbane-bar',14,18,1.04,.12,'msq'],
+ ['cleveland','Cleveland',-27.52,153.288,'brisbane-bar',13,16,1.02,0,'msq'],
+ ['wellington-point','Wellington Point',-27.465,153.24,'brisbane-bar',-6,-3,1.04,0,'msq'],
+ ['manly','Manly Boat Harbour',-27.452,153.19,'brisbane-bar',2,7,1.03,0,'msq'],
+ ['amity-point','Amity Point, North Stradbroke',-27.4,153.437,'brisbane-bar',-40,-54,.82,0,'msq'],
+ ['shorncliffe','Shorncliffe and Sandgate',-27.325,153.085,'brisbane-bar',-6,-6,.99,0,'msq'],
+ ['deepwater-bend','Deepwater Bend, Pine River',-27.3,153.025,'brisbane-bar',13,41,.98,.04,'msq'],
+ ['griffin','Griffin Boat Ramp, Pine River',-27.283,153.042,'brisbane-bar',8,16,.965,.027,'ww'],
+ ['woody-point','Woody Point',-27.263,153.103,'brisbane-bar',0,2,.95,0,'msq'],
+ ['redcliffe','Redcliffe',-27.228,153.116,'brisbane-bar',2,4,.981,-.005,'ww'],
+ ['scarborough','Scarborough Boat Harbour',-27.194,153.106,'brisbane-bar',6,7,.915,.007,'ww'],
+ ['deception-bay','Deception Bay',-27.19,153.033,'brisbane-bar',6,7,.915,.007,'near','Scarborough Boat Harbour'],
+ ['beachmere','Beachmere',-27.135,153.047,'brisbane-bar',6,18,.96,0,'msq'],
+ ['bulwer','Bulwer Wrecks, Moreton Island',-27.08,153.365,'brisbane-bar',-25,-30,.81,0,'msq'],
+ ['bongaree','Bongaree, Bribie Island',-27.083,153.158,'brisbane-bar',0,-15,.86,0,'msq'],
+ ['toorbul','Toorbul',-27.035,153.105,'brisbane-bar',30,20,.9,0,'msq'],
+ ['donnybrook','Donnybrook',-27.003,153.068,'brisbane-bar',60,56,.85,.04,'msq'],
+ ['dunwich','Dunwich, North Stradbroke',-27.5,153.4,'brisbane-bar',11,16,.99,0,'msq'],
+ ['tangalooma','Tangalooma, Moreton Island',-27.178,153.37,'brisbane-bar',-10,-14,.879,-.038,'ww'],
+ ['bribie-bridge','Bribie Island Bridge',-27.0735,153.1505,'brisbane-bar',18,7,.848,-.085,'ww'],
+ ['bribie-ocean-beach','Bribie Island, Ocean Beach',-26.985,153.158,'mooloolaba',15,11,1.144,-.097,'ww'],
+ ['caloundra','Caloundra, Pumicestone entrance',-26.807,153.137,'mooloolaba',9,7,.98,-.008,'ww'],
+ ['noosa','Noosa Heads',-26.383,153.095,'mooloolaba',-5,-5,1.012,.163,'ww'],
+ ['teewah','Teewah Beach',-26.27,153.076,'mooloolaba',-5,-5,1.012,.163,'near','Noosa Heads'],
+ ['double-island-point','Double Island Point',-25.932,153.187,'mooloolaba',-5,-5,1.012,.163,'ww'],
+ ['rainbow-beach','Rainbow Beach',-25.902,153.093,'mooloolaba',-5,-5,1.012,.163,'ww'],
+ ['tin-can-bay','Tin Can Bay',-25.9,153,'bundaberg',44,-16,.8,0,'msq'],
+ ['inskip-point','Inskip Point barge',-25.81,153.055,'mooloolaba',-5,-5,1.012,.163,'ww'],
+ ['hook-point',"Hook Point, K'gari",-25.79,153.06,'mooloolaba',8,-1,.901,.246,'ww'],
+ kg('dilli-village','Dilli Village',-25.598,153.093),
+ kg('eurong','Eurong',-25.512,153.126),
+ kg('75-mile-beach','Seventy Five Mile Beach',-25.44,153.16),
+ kg('poyungan-rocks','Poyungan Rocks',-25.415,153.177),
+ kg('happy-valley','Happy Valley',-25.334,153.206),
+ kg('tooleenba-creek','Tooleenba Creek',-25.312,153.214),
+ kg('yidney-rocks','Yidney Rocks',-25.305,153.217),
+ kg('eli-creek','Eli Creek',-25.297,153.222),
+ kg('maheno','Maheno Beach',-25.265,153.239),
+ kg('dundonga-creek','Dundonga Creek',-25.178,153.279),
+ kg('dundubara','Dundubara Creek',-25.166,153.284),
+ kg('indian-head','Indian Head',-25.003,153.366),
+ kg('waddy-point','Waddy Point',-24.967,153.352),
+ ['wathumba','Wathumba Creek',-24.973,153.235,'bundaberg',-12,36,1.06,0,'msq'],
+ ['moon-point','Moon Point',-25.227,152.993,'hervey-bay',-6,4,1.029,-.024,'ww'],
+ ['kingfisher-bay','Kingfisher Bay',-25.393,153.027,'hervey-bay',10,17,1.101,-.026,'ww'],
+ ['ungowa','Ungowa',-25.5,152.985,'bundaberg',51,49,1.33,0,'msq'],
+ ['point-vernon','Point Vernon, Hervey Bay',-25.247,152.8,'bundaberg',-10,-10,1.12,0,'msq'],
+ ['burrum-heads','Burrum Heads',-25.183,152.617,'bundaberg',12,30,1.08,-.06,'msq'],
+ ['woodgate','Woodgate, Theodolite Creek',-25.067,152.55,'bundaberg',-15,-15,1.06,0,'msq'],
+ ['elliott-heads','Elliott Heads',-24.918,152.492,'bundaberg',-9,-9,1.05,-.07,'msq'],
+ ['bargara','Bargara',-24.817,152.465,'bundaberg',0,0,1,0,'msq'],
+ ['lady-elliot','Lady Elliot Island',-24.113,152.715,'bundaberg',-24,-33,.74,-.06,'msq'],
+ ['1770','Seventeen Seventy',-24.167,151.885,'gladstone',-35,-22,.7,0,'msq'],
+ ['pancake-creek','Pancake Creek',-24.02,151.74,'gladstone',-35,-35,.75,0,'msq'],
+ ['heron-island','Heron Island',-23.442,151.913,'gladstone',-33,-33,.71,-.12,'msq'],
+ ['lindeman-island','Lindeman Island',-20.46,149.04,'shute-harbour',6,8,1.13,.05,'msq'],
+ ['hamilton-island','Hamilton Island',-20.35,148.95,'shute-harbour',2,2,1.13,.07,'msq'],
+ ['airlie-beach','Airlie Beach',-20.262,148.712,'shute-harbour',-7,-6,.91,0,'msq'],
+ ['nara-inlet','Nara Inlet, Hook Island',-20.16,148.905,'shute-harbour',-12,-12,.97,.06,'msq'],
+ ['magnetic-island','Magnetic Island',-19.155,146.86,'townsville',6,2,.96,0,'msq'],
+ ['lizard-island','Lizard Island',-14.68,145.45,'port-douglas',-9,-9,.87,-.07,'msq']
+].map(([id,name,lat,lon,base,h,l,k,c,src,like])=>({id,name,lat,lon,base,hi:[h,k,c],lo:[l,k,c],src,like}));
+const REGIONS=[["K'gari (Fraser Island)",s=>/^(hook-point|dilli-village|eurong|75-mile-beach|poyungan-rocks|happy-valley|tooleenba-creek|yidney-rocks|eli-creek|maheno|dundonga-creek|dundubara|indian-head|waddy-point|wathumba|moon-point|kingfisher-bay|ungowa)$/.test(s.id)],
+ ['Moreton Bay and Bribie',s=>s.base==='brisbane-bar'||/^(brisbane-bar|bribie-ocean-beach)$/.test(s.id)],['Gold Coast and Sunshine Coast',s=>s.lat<-26.1],['Cooloola and Fraser Coast',s=>s.lat<-25],['Bundaberg to Yeppoon',s=>s.lat<-22.5],['Gulf and Cape York',s=>s.lon<143],['Mackay to Bowen',s=>s.lat<-19.8],['Townsville to Cooktown',()=>1]];
+const wb='qld/wide-bay/',sc_='qld/sunshine-coast/';
+const WW={'brisbane-bar':'qld/brisbane/brisbane-bar','mooloolaba':sc_+'mooloolaba','mackay':'qld/mackay/mackay-harbour','cairns':'qld/far-north/cairns','townsville':'qld/northern/townsville','hervey-bay':wb+'hervey-bay','bribie-bridge':sc_+'bribie-island-bridge','tangalooma':'qld/brisbane/tangalooma','redcliffe':sc_+'redcliffe','scarborough':sc_+'scarborough-boat-harbour','griffin':sc_+'pine-river--griffin-boat-ramp','noosa':sc_+'noosa-heads','double-island-point':sc_+'double-island-point','rainbow-beach':sc_+'rainbow-beach','inskip-point':sc_+'inskip-point','hook-point':wb+'hook-point','eurong':wb+'eurong','75-mile-beach':wb+'seventy-five-mile-beach','happy-valley':wb+'happy-valley','waddy-point':wb+'waddy-point','moon-point':wb+'moon-point','kingfisher-bay':wb+'kingfisher-bay'};
+
+/* ---- time helpers: everything shown in Queensland time (UTC+10, no daylight saving) */
+const q=t=>new Date(+t+Q), p2=n=>String(n).padStart(2,'0');
+const day0=t=>Math.floor((+t+Q)/D)*D-Q;
+const clock=t=>{const d=q(Math.round(t/6e4)*6e4),h=d.getUTCHours();return (h%12||12)+':'+p2(d.getUTCMinutes())+(h<12?' am':' pm')};
+const iso=t=>q(t).toISOString().slice(0,10);
+const dname=t=>q(t).toLocaleDateString('en-AU',{timeZone:'UTC',weekday:'long',day:'numeric',month:'short'});
+const m2=v=>v.toFixed(2)+' m';
+
+/* ---- sun: NOAA solar equations. alt is the sun's height in degrees */
+function sunAt(t0,lat,lon,alt,rise){
+  let t=t0+12*H-(lon-150)/15*H;
+  for(let i=0;i<4;i++){
+    const T=(t/D+2440587.5-2451545)/36525,L=(280.46646+T*(36000.76983+T*.0003032))%360,M=357.52911+T*(35999.05029-.0001537*T),e=.016708634-T*.000042037;
+    const C=Math.sin(M*rad)*(1.914602-T*.004817)+Math.sin(2*M*rad)*.019993+Math.sin(3*M*rad)*.000289;
+    const O=125.04-1934.136*T,lam=L+C-.00569-.00478*Math.sin(O*rad),eps=23.4392911-.0130042*T+.00256*Math.cos(O*rad);
+    const dec=Math.asin(Math.sin(eps*rad)*Math.sin(lam*rad)),y=Math.tan(eps*rad/2)**2;
+    const eot=4/rad*(y*Math.sin(2*L*rad)-2*e*Math.sin(M*rad)+4*e*y*Math.sin(M*rad)*Math.cos(2*L*rad)-.5*y*y*Math.sin(4*L*rad)-1.25*e*e*Math.sin(2*M*rad));
+    const ha=Math.acos((Math.sin(alt*rad)-Math.sin(lat*rad)*Math.sin(dec))/(Math.cos(lat*rad)*Math.cos(dec)))/rad;
+    t=t0+Q+(720-4*(lon+(rise?ha:-ha))-eot)*6e4;
+  }
+  return t;
+}
+const sun=(t0,s)=>({fl:sunAt(t0,s.lat,s.lon,-6,1),sr:sunAt(t0,s.lat,s.lon,-.833,1),ss:sunAt(t0,s.lat,s.lon,-.833,0),ll:sunAt(t0,s.lat,s.lon,-6,0)});
+
+/* ---- tides */
+let gauges=[],spots=[],cur,day=day0(Date.now()),scrub=null,curve=null,span=1;
+try{const v=+localStorage.getItem('qld-tides-span');if([1,3,5].includes(v))span=v}catch{}
+const pred=g=>g.p??=createTidePredictor(g.c.map(([name,amplitude,phase])=>({name,amplitude,phase})),{offset:g.msl});
+const adj=s=>({g:gauges.find(g=>g.id===(s.base||s.id)),hi:s.hi||[0,1,0],lo:s.lo||[0,1,0]});
+function extremes(s,a,b){
+  const {g,hi,lo}=adj(s);
+  return pred(g).getExtremesPrediction({start:new Date(a-2*H),end:new Date(b+2*H)}).map(e=>{const k=e.high?hi:lo;return{rt:+e.time,rv:e.level,high:e.high,t:+e.time+k[0]*6e4,v:e.level*k[1]+k[2]}});
+}
+/* Curve for one day. Between each pair of turns the gauge's curve is stretched to fit the spot's own times and heights. */
+function makeCurve(s,t0,n=1){
+  const {g}=adj(s),ex=extremes(s,t0-D,t0+(n+1)*D),step=6e5,a=t0-4*H;
+  const tl=pred(g).getTimelinePrediction({start:new Date(a),end:new Date(t0+n*D+4*H),timeFidelity:600}).map(x=>x.level);
+  const ref=t=>{const i=(t-a)/step,j=Math.max(0,Math.min(tl.length-2,Math.floor(i)));return tl[j]+(tl[j+1]-tl[j])*(i-j)};
+  const at=t=>{let i=ex.findIndex(e=>e.t>t);i=i<1?1:i;const A=ex[i-1],B=ex[i];
+    const r=ref(A.rt+(t-A.t)/(B.t-A.t)*(B.rt-A.rt)),k=B.rv===A.rv?0:(r-A.rv)/(B.rv-A.rv);return A.v+k*(B.v-A.v)};
+  return {ex,at,s,t0,n};
+}
+const km=(a,b)=>{const x=(a.lon-b.lon)*Math.cos(a.lat*rad),y=a.lat-b.lat;return Math.hypot(x,y)*111.2};
+function custom(lat,lon,name,id){
+  // open coast must not borrow a gauge from the sheltered side of K'gari, Moreton or Stradbroke
+  const open=lat<-27&&lat>-27.94&&lon>(lat>-27.36?153.42:153.46);
+  const near=spots.filter(s=>!s.mine&&!(open&&((s.base||s.id)==='brisbane-bar'||/^(runaway-bay|paradise-point)$/.test(s.id)))).sort((a,b)=>km(a,{lat,lon})-km(b,{lat,lon}))[0];
+  return {id:id||'at_'+lat.toFixed(4)+'_'+lon.toFixed(4),name:name||'Dropped pin',lat,lon,base:near.base||near.id,hi:near.hi,lo:near.lo,from:near.name,dist:km(near,{lat,lon}),mine:true,temp:!name};
+}
+
+/* ---- saved pins (this phone only) */
+const KEY='qld-tides-pins';
+const load=()=>{try{return JSON.parse(localStorage.getItem(KEY))||[]}catch{return[]}};
+const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(spots.filter(s=>s.mine&&!s.temp).map(({lat,lon,name})=>({lat,lon,name}))))}catch{say('This browser would not save the pin.')}};
+const say=t=>$('say').textContent=t;
+
+/* ---- map */
+const map=L.map('map',{minZoom:4,maxZoom:18,zoomSnap:.5}).setView([-19.5,147],5);
+map.attributionControl.setPrefix(false).addAttribution('© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>');
+map.setMaxBounds([[-33,130],[-6,162]]);
+map.createPane('coast').style.zIndex=150; // sits under the street map, shows when there is no reception
+fetch('coast.json').then(r=>r.json()).then(j=>L.geoJSON(j,{pane:'coast',interactive:false,renderer:L.canvas({pane:'coast'}),style:{color:'#b99a4d',weight:1,fillColor:'#f3dfa6',fillOpacity:1}}).addTo(map)).catch(()=>{});
+if(!/claude/.test(location.hostname))L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18}).addTo(map);
+const far=()=>$('map').classList.toggle('far',map.getZoom()<9);map.on('zoomend',far);far();
+/* place names: [name, lat, lon, smallest zoom, kind]. They sit under the street map, which has its own names.
+   Pin names go on top and show from zoom 9.5. Anything that would overlap is left out until you zoom in. */
+const PLACES=[['Brisbane',-27.47,153.02,4,'big'],['Cairns',-16.95,145.72,4,'big'],['Townsville',-19.3,146.75,4,'big'],['Mackay',-21.15,149.13,4,'big'],['Gladstone',-23.87,151.2,5,'big'],['Rockhampton',-23.38,150.5,4,'big'],['Bundaberg',-24.87,152.33,5,'big'],['Hervey Bay',-25.3,152.8,6,'big'],['Gold Coast',-28.02,153.37,5,'big'],['Weipa',-12.65,141.95,4,'big'],['Karumba',-17.49,140.87,4,'big'],['Cooktown',-15.48,145.2,5,'big'],
+['Coral Sea',-18.6,150.5,4,'sea'],['Gulf of Carpentaria',-14.6,139.4,4,'sea'],['Moreton Bay',-27.3,153.27,8,'sea'],['Hervey Bay (water)',-25,152.85,8,'sea'],['Great Sandy Strait',-25.58,152.97,10,'sea'],['Coral Sea',-26.6,153.6,7,'sea'],['Whitsunday Passage',-20.25,148.85,10,'sea'],
+["K'gari (Fraser Island)",-25.22,153.13,7,'big'],['Moreton Island',-27.17,153.6,8,'big'],['North Stradbroke',-27.58,153.65,8,'big'],['Bribie Island',-26.96,153.13,9,'big'],['South Stradbroke',-27.85,153.42,10],['Macleay Island',-27.61,153.36,11],['Coochiemudlo',-27.57,153.33,11],['Peel Island',-27.5,153.35,10],['St Helena',-27.39,153.23,10],['Mud Island',-27.34,153.25,10],['Hinchinbrook Island',-18.36,146.23,8],['Whitsunday Island',-20.26,148.98,9],['Hayman Island',-20.05,148.88,10],['Great Keppel Island',-23.18,150.96,9],['Curtis Island',-23.6,151.15,8],['Dunk Island',-17.95,146.15,10],['Green Island',-16.76,145.97,10],['Fitzroy Island',-16.93,145.99,10],['Orpheus Island',-18.62,146.5,9],
+['Coolangatta',-28.17,153.53,9],['Burleigh Heads',-28.09,153.45,10],['Surfers Paradise',-28,153.43,10],['Beenleigh',-27.71,153.2,9],['Ipswich',-27.61,152.76,8],['Wynnum',-27.44,153.17,10],['Sandgate',-27.32,153.06,10],['Strathpine',-27.3,152.98,10],['North Lakes',-27.23,153.01,10],['Redcliffe',-27.23,153.1,9],['Scarborough',-27.2,153.1,11],['Caboolture',-27.08,152.95,8],['Sandstone Point',-27.08,153.12,11],['Woorim',-27.07,153.2,10],['Point Lookout',-27.43,153.53,9],['Cape Moreton',-27.03,153.46,10],['Kooringal',-27.35,153.42,11],
+['Caloundra',-26.8,153.12,8],['Maroochydore',-26.66,153.09,8],['Coolum',-26.53,153.08,10],['Noosa',-26.4,153.07,7],['Nambour',-26.63,152.96,9],['Gympie',-26.19,152.66,7],['Rainbow Beach',-25.91,153.08,9],['Tin Can Bay',-25.92,152.99,10],['Maryborough',-25.54,152.7,7],['River Heads',-25.42,152.92,10],['Orchid Beach',-24.96,153.3,10],['Sandy Cape',-24.7,153.25,8],['Central Station',-25.48,153.06,11],['Burrum Heads',-25.19,152.6,9],['Woodgate',-25.11,152.56,9],['Childers',-25.24,152.28,8],['Bargara',-24.82,152.45,9],
+['Agnes Water',-24.21,151.9,8],['Turkey Beach',-24.08,151.65,10],['Yeppoon',-23.13,150.74,7],['Emu Park',-23.26,150.82,10],['Clairview',-22.11,149.53,8],['Sarina',-21.42,149.22,8],['Proserpine',-20.4,148.58,8],['Airlie Beach',-20.28,148.71,8],['Bowen',-20.02,148.23,6],['Ayr',-19.57,147.4,7],['Ingham',-18.65,146.16,7],['Cardwell',-18.27,146.02,7],['Tully',-17.93,145.92,8],['Mission Beach',-17.87,146.1,8],['Innisfail',-17.53,146.03,7],['Gordonvale',-17.1,145.78,10],['Palm Cove',-16.75,145.66,10],['Port Douglas',-16.49,145.46,7],['Cape Tribulation',-16.08,145.46,8],['Lockhart River',-12.79,143.34,5],['Bamaga',-10.89,142.39,6],['Cape York',-10.7,142.53,7],['Thursday Island',-10.58,142.21,6],['Pormpuraaw',-14.9,141.62,6],['Burketown',-17.74,139.55,6],['Mornington Island',-16.55,139.4,5]];
+map.createPane('spots').style.zIndex=610;$('map').querySelector('.leaflet-coast-pane').style.pointerEvents='none';
+const names=L.layerGroup().addTo(map);
+function label(){
+  names.clearLayers();if(!spots.length)return;
+  const z=map.getZoom(),sz=map.getSize(),used=[[0,0,48,80]],seen=new Set();
+  const hit=b=>used.some(u=>b[0]<u[2]&&b[2]>u[0]&&b[1]<u[3]&&b[3]>u[1]);
+  const put=(name,ll,cls,pane,boxes)=>{const w=name.length*(cls==='big'?8.6:7.4)+4,P=map.latLngToContainerPoint(ll);
+    if(P.x<-20||P.y<-10||P.x>sz.x+20||P.y>sz.y+20)return;
+    for(const [dx,dy] of boxes(w)){const b=[P.x+dx,P.y+dy,P.x+dx+w,P.y+dy+16];
+      if(b[0]<2||b[2]>sz.x-2||hit(b))continue;
+      used.push(b);seen.add(name);const n=document.createElement('span');n.textContent=name;
+      L.marker(ll,{pane,interactive:false,keyboard:false,icon:L.divIcon({className:'lab '+(cls||''),html:n,iconSize:null,iconAnchor:[-dx,-dy]})}).addTo(names);return}};
+  const short=s=>s.name.split(',')[0].replace(/ \(.*/,'');
+  if(cur){const P=map.latLngToContainerPoint([cur.lat,cur.lon]),w=cur.name.length*4+12;used.push([P.x-w,P.y-60,P.x+w,P.y-26]);seen.add(short(cur))}
+  const on=spots.filter(s=>map.getBounds().pad(.1).contains([s.lat,s.lon]));
+  for(const s of on){const P=map.latLngToContainerPoint([s.lat,s.lon]);used.push(z<9?[P.x-7,P.y-16,P.x+7,P.y+2]:[P.x-11,P.y-24,P.x+11,P.y+3])}
+  if(z>=9.5)for(const s of on)if(s!==cur)put(short(s),[s.lat,s.lon],'spot','spots',w=>[[13,-19],[-13-w,-19],[-w/2,4]]);
+  for(const [n,lat,lon,mz,k] of PLACES){const t=n.replace(' (water)','');if(z>=mz&&(!seen.has(t)||k==='sea'))put(t,[lat,lon],k||'','coast',w=>[[-w/2,-8],[-w-14,-8],[14,-8],[-w/2,8],[-w/2,-26]])}
+}
+map.on('moveend zoomend',label);
+let marks={};
+function pins(){
+  Object.values(marks).forEach(m=>m.remove());marks={};
+  for(const s of spots){
+    const m=L.marker([s.lat,s.lon],{title:s.name,alt:s.name,keyboard:true,zIndexOffset:s===cur?1000:0,icon:L.divIcon({className:'pin'+(s.mine?' mine':'')+(s===cur?' on':''),html:'<i></i>',iconSize:[36,36],iconAnchor:[18,28]})}).addTo(map);
+    const n=document.createElement('span');n.textContent=s.name;
+    m.bindTooltip(n,{direction:'top',offset:[0,-26],permanent:s===cur});m.on('click',()=>choose(s));marks[s.id]=m;
+  }
+  label();
+}
+map.on('click',e=>{if(!gauges.length)return;const s=custom(e.latlng.lat,e.latlng.lng);spots=spots.filter(x=>!x.temp);spots.push(s);choose(s)});
+
+/* ---- choosing */
+function choose(s,move){
+  if(cur?.temp&&cur!==s)spots=spots.filter(x=>x!==cur);
+  cur=s;scrub=null;history.replaceState(null,'','#'+s.id);
+  pins();list();draw();
+  if(move)map.setView([s.lat,s.lon],Math.max(map.getZoom(),10));
+}
+function list(){
+  const grp=(l,a)=>{if(!a.length)return;const g=document.createElement('optgroup');g.label=l;a.forEach(s=>g.append(new Option(s.name,s.id,false,s===cur)));$('pick').append(g)};
+  $('pick').replaceChildren();grp('My pins',spots.filter(s=>s.mine));for(const [n] of REGIONS)grp(n,spots.filter(s=>!s.mine&&REGIONS.find(r=>r[1](s))[0]===n));
+}
+$('pick').onchange=e=>choose(spots.find(s=>s.id===e.target.value),true);
+
+/* ---- drawing */
+function draw(){
+  const s=cur,now=Date.now(),isToday=day<=now&&now<day+span*D;
+  $('place').textContent=s.name;
+  $('basis').textContent=s.mine?`Estimate from ${s.from}, ${s.dist<1?'under 1':Math.round(s.dist)} km away.${s.dist>40?' That is a long way, so treat the tide as rough.':''} Sun times are for this exact spot.`:s.base?`Adjusted from the ${gauges.find(g=>g.id===s.base).name} gauge ${s.src==='ww'?'to match WillyWeather':s.src==='msq'?'using Maritime Safety Queensland’s differences':'using the tide at '+s.like}.`:'Calculated from this gauge’s own records.';
+  $('save').hidden=!s.temp;$('drop').hidden=!s.mine||s.temp;
+  $('date').value=iso(day);
+  curve=makeCurve(s,day,span);$('sun').hidden=span>1;
+  document.querySelectorAll('#span button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===span));
+  const live=isToday?curve:makeCurve(s,day0(now)),nx=live.ex.find(e=>e.t>now);
+  $('now').textContent=`${live.at(now).toFixed(1)} m now and ${nx.high?'rising':'falling'}. ${nx.high?'High':'Low'} at ${clock(nx.t)}${day0(nx.t)>day0(now)?' tomorrow':''}.`;
+  graph();
+  const u=sun(day,s);$('sun').innerHTML=[['First light',u.fl],['Sunrise',u.sr],['Sunset',u.ss],['Last light',u.ll]].map(([n,t])=>`<div>${n}<b>${clock(t)}</b></div>`).join('');
+  const wk=extremes(s,day,day+7*D);
+  $('week').innerHTML=[0,1,2,3,4,5,6].map(i=>{const t=day+i*D,v=sun(t,s);return `<button class="d${i<span?' on':''}" data-t="${t}"><strong>${dname(t)}</strong>${wk.filter(e=>e.t>=t&&e.t<t+D).map(e=>`<span class="${e.high?'h':''}">${e.high?'High':'Low'} ${clock(e.t)}, ${m2(e.v)}</span>`).join('')}<small>Sunrise ${clock(v.sr)}, sunset ${clock(v.ss)}</small></button>`}).join('');
+  const a=document.createElement('a');a.href='https://tides.willyweather.com.au/'+(WW[s.id]?WW[s.id]+'.html':'');a.textContent=WW[s.id]?`${s.name} on WillyWeather`:'WillyWeather tides';
+  $('ww').replaceChildren('Compare with ',a,'.');
+}
+function graph(){
+  const el=$('g'),W=el.clientWidth,Ht=el.clientHeight;if(!W||!curve)return;
+  const {ex,at,t0,s,n}=curve,T=n*D,pw=W/n,many=n>1,b=28,top=many?66:34,X=t=>(t-t0)/T*W;
+  const days=Array.from({length:n},(_,i)=>({t:t0+i*D,u:sun(t0+i*D,s)}));
+  const all=[];for(let t=t0;t<=t0+T;t+=6e5)all.push([t,at(t)]);
+  const vs=all.map(a=>a[1]),mx=Math.max(...vs),mn=Math.min(...vs,0),y0=Ht-b-(many?40:14),y1=top+(many?40:52),Y=v=>y0-(v-mn)/(mx-mn||1)*(y0-y1-10);
+  const pc=t=>((t-t0)/T*100).toFixed(3)+'%',st=(t,c)=>`<stop offset="${pc(t)}" stop-color="${c}"/>`;
+  const ink=t=>days.some(({u})=>t>u.sr-6e5&&t<u.ss+6e5)?'#08282c':'#fff';
+  const path=all.map(([t,v],i)=>(i?'L':'M')+X(t).toFixed(1)+' '+Y(v).toFixed(1)).join('');
+  const short=t=>{const c=clock(t);return pw<110?c.slice(0,-3):c.replace(' ','')};
+  let o=`<defs><linearGradient id="sky">${days.map(({u})=>st(u.fl-24e5,'#16224f')+st(u.fl,'#5a4a86')+st(u.sr,'#ffa468')+st(u.sr+36e5,'#ffe08a')+st((u.sr+u.ss)/2,'#bfeaf2')+st(u.ss-36e5,'#ffe08a')+st(u.ss,'#ff9466')+st(u.ll,'#5a4a86')+st(u.ll+24e5,'#16224f')).join('')}</linearGradient></defs><rect width="${W}" height="${Ht}" fill="url(#sky)"/>`;
+  for(const {t,u} of days){
+    if(!many)for(const [w,k,an] of [['Sunrise ',u.sr,'start'],['Sunset ',u.ss,'end']])o+=`<line x1="${X(k)}" x2="${X(k)}" y1="0" y2="${Ht}" stroke="#08282c" stroke-dasharray="3 4" opacity=".6"/><text x="${X(k)+(an==='start'?6:-6)}" y="22" text-anchor="${an}" font-size="14" font-weight="700" fill="#08282c">${W<520?w.trim():w+clock(k)}</text>`;
+    else{const x=X((u.sr+u.ss)/2),d=q(t).toLocaleDateString('en-AU',{timeZone:'UTC',weekday:'short'})+' '+q(t).getUTCDate();
+      o+=`<text text-anchor="middle" fill="#08282c" font-size="13"><tspan x="${x}" y="19" font-size="${pw<110?13:15}" font-weight="800">${d}</tspan><tspan x="${x}" y="37">↑${short(u.sr)}</tspan><tspan x="${x}" y="54">↓${short(u.ss)}</tspan></text>`}
+  }
+  o+=`<path d="${path}L${W} ${Ht}L0 ${Ht}Z" fill="#07747c" opacity=".93"/><path d="${path}" fill="none" stroke="#fff" stroke-width="${many?2.5:3}"/>`;
+  if(many)for(let i=1;i<n;i++)o+=`<line x1="${i*pw}" x2="${i*pw}" y1="0" y2="${Ht}" stroke="#fff" opacity=".55"/>`;
+  for(let i=0;i<n;i++)for(const h of many?(pw<110?[12]:[6,12,18]):[3,6,9,12,15,18,21])o+=`<text x="${X(t0+i*D+h*H)}" y="${Ht-9}" text-anchor="middle" font-size="13" fill="#fff" opacity="${many?.8:1}">${h%12||12}${h<12?'am':'pm'}</text>`;
+  const now=Date.now(),mk=scrub??(now>=t0&&now<t0+T?now:null);
+  if(mk!=null)o+=`<line x1="${X(mk)}" x2="${X(mk)}" y1="${many?60:30}" y2="${Ht-b}" stroke="#ff5533" stroke-width="2.5"/>`;
+  const edge=many?(pw<110?16:25):34;
+  for(const e of ex.filter(e=>e.t>=t0&&e.t<t0+T)){
+    const x=X(e.t),y=Y(e.v),tx=Math.max(edge,Math.min(W-edge,x)),under=many&&!e.high,c=under?'#fff':ink(t0+tx/W*T),ys=many?(under?[y+18,y+33]:[y-25,y-10]):[y-34,y-18];
+    o+=`<circle cx="${x}" cy="${y}" r="${many?3.5:5}" fill="#ff5533" stroke="#fff" stroke-width="${many?1.5:2}"/><text text-anchor="middle" fill="${c}" font-size="${many?13:14}" paint-order="stroke" stroke-linejoin="round" stroke-width="3" stroke="${under?'#07747c':c==='#fff'?'#16224f':'#ffe9b0'}"><tspan x="${tx}" y="${ys[0]}" font-weight="700">${many?short(e.t):clock(e.t)}</tspan><tspan x="${tx}" y="${ys[1]}">${pw<110?e.v.toFixed(1):many?e.v.toFixed(2):m2(e.v)}</tspan></text>`;
+  }
+  if(mk!=null)o+=`<circle cx="${X(mk)}" cy="${Y(at(mk))}" r="${many?6:8}" fill="#fff" stroke="#ff5533" stroke-width="${many?3:4}"/>`;
+  el.innerHTML=o;
+  $('read').textContent=mk==null?'Slide along the graph to read any time.':scrub==null?'The marker shows now. Slide along the graph to read any time.':`${many?dname(mk).replace(/^(...)\w*/,'$1')+', ':''}${clock(mk)}: ${m2(at(mk))}, ${ex.find(e=>e.t>mk).high?'rising':'falling'}`;
+}
+const sc=e=>{const r=$('g').getBoundingClientRect();scrub=curve.t0+Math.max(0,Math.min(.9999,(e.clientX-r.left)/r.width))*curve.n*D;graph()};
+$('g').onpointerdown=e=>{if(!curve)return;$('g').setPointerCapture(e.pointerId);sc(e)};
+$('g').onpointermove=e=>{if(curve&&(e.buttons||e.pointerType==='mouse'))sc(e)};
+$('g').onpointerleave=e=>{if(e.pointerType==='mouse'&&curve){scrub=null;graph()}};
+
+/* ---- controls */
+const go=t=>{if(!cur||!isFinite(t))return;day=t;scrub=null;draw()};
+$('prev').onclick=()=>go(day-span*D);$('next').onclick=()=>go(day+span*D);$('today').onclick=()=>go(day0(Date.now()));
+$('date').onchange=e=>go(Date.parse(e.target.value+'T00:00:00+10:00'));
+$('span').onclick=e=>{const b=e.target.closest('button');if(!b||!cur)return;span=+b.dataset.n;scrub=null;try{localStorage.setItem('qld-tides-span',span)}catch{}draw()};
+$('week').onclick=e=>{const b=e.target.closest('.d');if(b){go(+b.dataset.t);$('days').scrollIntoView({block:'start'})}};
+$('save').onsubmit=e=>{e.preventDefault();const n=$('nm').value.trim();if(!n)return $('nm').focus();cur.name=n;cur.temp=false;$('nm').value='';store();choose(cur);say('Pin saved on this phone.')};
+$('drop').onclick=()=>{spots=spots.filter(s=>s!==cur);store();choose(spots.find(s=>s.id==='bribie-ocean-beach'));say('Pin removed.')};
+$('near').onclick=()=>{
+  if(!navigator.geolocation)return say('This browser cannot share your location.');
+  say('Finding you…');
+  navigator.geolocation.getCurrentPosition(p=>{const {latitude:lat,longitude:lon}=p.coords;
+    if(lat>-9||lat<-29.5||lon<137.5||lon>154.8)return say('You look to be outside Queensland, which is all this covers for now.');
+    const s=custom(lat,lon);s.name='Where you are';spots=spots.filter(x=>!x.temp);spots.push(s);choose(s,true);say('')},
+   ()=>say('Could not get your location. Allow it for this page, or tap the map.'),{timeout:12000,maximumAge:3e5});
+};
+$('share').onclick=async()=>{const d={title:'Bogged: Queensland tides',text:cur?.name,url:location.href};
+  try{if(navigator.share)await navigator.share(d);else{await navigator.clipboard.writeText(d.url);say('Link copied.')}}catch(e){if(e.name!=='AbortError')say('Copy the link from the address bar to share it.')}};
+function fromHash(){
+  const h=decodeURIComponent(location.hash.slice(1)),f=spots.find(s=>s.id===h);if(f)return f;
+  const m=h.match(/^at_(-?[\d.]+)_(-?[\d.]+)$/);if(m&&isFinite(m[1])&&isFinite(m[2])){const s=custom(+m[1],+m[2]);spots.push(s);return s}
+}
+addEventListener('hashchange',()=>{if(!gauges.length)return;const s=fromHash();if(s&&s!==cur)choose(s,true)});
+new ResizeObserver(()=>graph()).observe($('g'));
+new ResizeObserver(()=>map.invalidateSize()).observe($('map'));
+setInterval(()=>{if(cur&&scrub==null&&!document.hidden)draw()},6e4);
+
+/* ---- start */
+try{
+  gauges=await fetch('stations.json').then(r=>{if(!r.ok)throw 0;return r.json()});
+  spots=[...gauges];
+  spots.push(...EXTRA);
+  spots.sort((a,b)=>a.lat-b.lat);
+  for(const p of load())spots.push(custom(p.lat,p.lon,p.name));
+  const linked=fromHash();
+  cur=linked||spots.find(s=>s.id==='bribie-ocean-beach');
+  say('Pick a pin, or tap anywhere on the coast for an estimate.');
+  pins();list();draw();map.setView([cur.lat,cur.lon],10);
+}catch(e){console.error(e);say('The tide data did not load. Check your connection and reopen the app.')}
+if('serviceWorker' in navigator&&!/claude/.test(location.hostname))navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
