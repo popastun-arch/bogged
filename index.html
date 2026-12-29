@@ -7,13 +7,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#07545c">
 <meta name="author" content="Built by JP and his Claude">
-<meta name="description" content="Check the tide before you get bogged. Queensland tides, sun, temperature and rain on one graph.">
-<meta property="og:title" content="Bogged"><meta property="og:description" content="Check the tide before you get bogged. Queensland tides, sun, temperature and rain on one graph.">
+<meta name="description" content="Check the tide before you get bogged. Queensland tides, sun, temperature and rain in one place.">
+<meta property="og:title" content="Bogged"><meta property="og:description" content="Check the tide before you get bogged. Queensland tides, sun, temperature and rain in one place.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon-apple.png">
 <link rel="stylesheet" href="leaflet.css">
 <style>
-:root{color-scheme:light dark;--sea:#07545c;--pin:#ff5533;--bg:light-dark(#fff,#04282d);--ink:light-dark(#08282c,#eefaf8);--soft:light-dark(#4b666a,#a5c6c6);--line:light-dark(#d3e2e1,#17474d);--fill:light-dark(#e3f3f0,#0a3b41);--act:light-dark(#07545c,#8fe3d6);--on:light-dark(#fff,#04282d)}
+:root{color-scheme:light dark;--sea:#07545c;--pin:#ff5533;--bg:light-dark(#fff,#04282d);--ink:light-dark(#08282c,#eefaf8);--soft:light-dark(#4b666a,#a5c6c6);--line:light-dark(#d3e2e1,#17474d);--fill:light-dark(#e3f3f0,#0a3b41);--act:light-dark(#07545c,#8fe3d6);--on:light-dark(#fff,#04282d);--hot:light-dark(#d11f3a,#ff7d86);--wet:light-dark(#2468e8,#6ba4ff)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -66,7 +66,8 @@ main{padding:16px;max-width:900px}
 #gbox{margin-inline:-16px;position:relative}
 @media(min-width:900px){#gbox{margin-inline:0;border-radius:14px;overflow:hidden}}
 #g{display:block;width:100%;height:320px;touch-action:pan-y;user-select:none;-webkit-user-select:none}
-#g.wx{height:440px}
+#w{display:block;width:100%;height:178px;background:var(--fill);touch-action:pan-y;user-select:none;-webkit-user-select:none}
+#wt{font-size:15px;font-weight:700;padding:14px 16px 8px}#wt span{font-weight:500;color:var(--soft)}#wt i{display:inline-block;width:12px;height:12px;border-radius:3px;margin:0 5px 0 10px;vertical-align:-1px}
 #wx{font-size:14px;color:var(--soft)}
 #read{font-weight:600;padding:8px 0 0;min-height:32px}
 .sun{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;margin-top:10px;background:var(--line);border-block:1px solid var(--line)}
@@ -80,7 +81,8 @@ main{padding:16px;max-width:900px}
 <button id="drop" hidden style="margin-top:12px">Remove this pin</button>
 <div id="days"><button class="step" id="prev" aria-label="Earlier">‹</button><input type="date" id="date" aria-label="Date"><button class="step" id="next" aria-label="Later">›</button><button id="today">Today</button></div>
 <div id="span" role="group" aria-label="Days on the graph"><button data-n="1">1 day</button><button data-n="3">3 days</button><button data-n="5">5 days</button></div>
-<div id="gbox"><svg id="g" role="img" aria-label="Tide height through the day with sunrise and sunset"></svg></div>
+<div id="gbox"><svg id="g" role="img" aria-label="Tide height through the day with sunrise and sunset"></svg>
+<div id="wbox" hidden><p id="wt">Weather<span><i style="background:var(--hot)"></i>Temperature<i style="background:var(--wet)"></i>Chance of rain</span></p><svg id="w" role="img" aria-label="Temperature and chance of rain through the day"></svg></div></div>
 <p id="read"></p><p id="wx"></p>
 <div class="sun" id="sun"></div>
 <style>
@@ -335,7 +337,7 @@ function wNote(s){
   if(!LIVE)return 'Temperature and rain show on the live site, not in this preview.';
   if(!w)return wbusy.has(wkey(s))?'Getting the weather…':'No weather yet. It needs reception the first time you open a spot.';
   if(!hours(s,day,day+span*D-1).length)return day<now?'No weather for past days.':'The forecast only goes about two weeks ahead, so this shows tides and sun only.';
-  return `Red is temperature, blue is chance of rain. Forecast from ${day0(w.at)===day0(now)?'':dname(w.at)+', '}${clock(w.at)}.`;
+  return `Weather forecast from ${day0(w.at)===day0(now)?'':dname(w.at)+', '}${clock(w.at)}.`;
 }
 function draw(){
   loadWx(cur);
@@ -358,8 +360,7 @@ function draw(){
 }
 function graph(){
   const el=$('g'),W=el.clientWidth;if(!W||!curve)return;
-  const {ex,at,t0,s,n}=curve,T=n*D,wh=hours(s,t0,t0+T);el.classList.toggle('wx',wh.length>1);
-  const Ht=el.clientHeight,pw=W/n,many=n>1,b=28,wy=many?64:36,top=(many?66:34)+(wh.length>1?120:0),X=t=>(t-t0)/T*W;
+  const {ex,at,t0,s,n}=curve,T=n*D,Ht=el.clientHeight,pw=W/n,many=n>1,b=28,top=many?66:34,X=t=>(t-t0)/T*W;
   const days=Array.from({length:n},(_,i)=>({t:t0+i*D,u:sun(t0+i*D,s)}));
   const all=[];for(let t=t0;t<=t0+T;t+=6e5)all.push([t,at(t)]);
   const vs=all.map(a=>a[1]),mx=Math.max(...vs),mn=Math.min(...vs,0),y0=Ht-b-(many?40:14),y1=top+(many?40:52),Y=v=>y0-(v-mn)/(mx-mn||1)*(y0-y1-10);
@@ -378,34 +379,42 @@ function graph(){
   for(let i=0;i<n;i++)for(const h of many?(pw<110?[12]:[6,12,18]):[3,6,9,12,15,18,21])o+=`<text x="${X(t0+i*D+h*H)}" y="${Ht-9}" text-anchor="middle" font-size="13" fill="#fff" opacity="${many?.8:1}">${h%12||12}${h<12?'am':'pm'}</text>`;
   const now=Date.now(),mk=scrub??(now>=t0&&now<t0+T?now:null);
   if(mk!=null)o+=`<line x1="${X(mk)}" x2="${X(mk)}" y1="${many?60:30}" y2="${Ht-b}" stroke="#ff5533" stroke-width="2.5"/>`;
-  if(wh.length>1){
-    const cs=wh.map(x=>x.c),hi=Math.max(...cs),lo=Math.min(...cs),mid=(hi+lo)/2,rg=Math.max(6,hi-lo),TY=v=>wy+33-(v-mid)/rg*28,ry=wy+104,bw=pw/24;
-    const tx=(x,y,t,str,w=700)=>`<text x="${Math.max(15,Math.min(W-15,x))}" y="${y}" text-anchor="middle" font-size="13" font-weight="${w}" fill="${ink(t)}" paint-order="stroke" stroke-linejoin="round" stroke-width="3" stroke="${ink(t)==='#fff'?'#16224f':'#ffe9b0'}">${str}</text>`;
-    for(const x of wh)if(x.p>0&&x.t<t0+T)o+=`<rect x="${X(x.t).toFixed(1)}" y="${(ry-x.p*.32).toFixed(1)}" width="${(bw*(many?1:.86)).toFixed(2)}" height="${(x.p*.32).toFixed(1)}" fill="#2468e8" opacity=".85"/>`;
-    o+=`<line x1="0" x2="${W}" y1="${ry}" y2="${ry}" stroke="#2468e8" stroke-width="1.5"/>`;
-    const line=wh.map((x,i)=>(i?'L':'M')+X(x.t).toFixed(1)+' '+TY(x.c).toFixed(1)).join('');
-    o+=`<path d="${line}" fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round" opacity=".75"/><path d="${line}" fill="none" stroke="#d11f3a" stroke-width="3" stroke-linejoin="round"/>`;
-    if(many)for(const {t} of days){const h=wh.filter(x=>x.t>=t&&x.t<t+D);if(h.length<12)continue;
-      const H1=peak(h,x=>x.c),L1=peak(h,x=>-x.c),pr=h.filter(x=>x.p!=null);
-      o+=tx(X(H1.t),TY(H1.c)-7,H1.t,Math.round(H1.c)+'°')+tx(X(L1.t),TY(L1.c)+16,L1.t,Math.round(L1.c)+'°');
-      if(pr.length)o+=tx(X(t+D/2),ry+15,t+D/2,Math.round(peak(pr,x=>x.p).p)+'%')}
-    else for(let k=3;k<24;k+=3){const t=t0+k*H,x=wh.find(x=>x.t===t),pr=wh.filter(x=>x.p!=null&&x.t>=t-H&&x.t<=t+H);
-      if(x)o+=tx(X(t),TY(x.c)-7,t,Math.round(x.c)+'°');if(pr.length)o+=tx(X(t),ry+15,t,Math.round(peak(pr,x=>x.p).p)+'%')}
-    if(!many)o+=`<g font-size="13" font-weight="600" fill="#fff"><text x="6" y="${wy+8}">Temp</text><text x="6" y="${wy+70}">Rain</text></g>`;
-  }
   const edge=many?(pw<110?16:25):34;
   for(const e of ex.filter(e=>e.t>=t0&&e.t<t0+T)){
     const x=X(e.t),y=Y(e.v),tx=Math.max(edge,Math.min(W-edge,x)),under=many&&!e.high,c=under?'#fff':ink(t0+tx/W*T),ys=many?(under?[y+18,y+33]:[y-25,y-10]):[y-34,y-18];
     o+=`<circle cx="${x}" cy="${y}" r="${many?3.5:5}" fill="#ff5533" stroke="#fff" stroke-width="${many?1.5:2}"/><text text-anchor="middle" fill="${c}" font-size="${many?13:14}" paint-order="stroke" stroke-linejoin="round" stroke-width="3" stroke="${under?'#07747c':c==='#fff'?'#16224f':'#ffe9b0'}"><tspan x="${tx}" y="${ys[0]}" font-weight="700">${many?short(e.t):clock(e.t)}</tspan><tspan x="${tx}" y="${ys[1]}">${pw<110?e.v.toFixed(1):many?e.v.toFixed(2):m2(e.v)}</tspan></text>`;
   }
   if(mk!=null)o+=`<circle cx="${X(mk)}" cy="${Y(at(mk))}" r="${many?6:8}" fill="#fff" stroke="#ff5533" stroke-width="${many?3:4}"/>`;
-  el.innerHTML=o;
+  el.innerHTML=o;weather(mk);
   $('read').textContent=mk==null?'Slide along the graph to read any time.':scrub==null?'The marker shows now. Slide along the graph to read any time.':`${many?dname(mk).replace(/^(...)\w*/,'$1')+', ':''}${clock(mk)}: ${m2(at(mk))}, ${ex.find(e=>e.t>mk).high?'rising':'falling'}${wAt(s,mk)?'. '+wSay(wAt(s,mk)):''}`;
 }
+/* weather graph: same time scale as the tide graph above it */
+function weather(mk){
+  const {s,t0,n}=curve,T=n*D,wh=hours(s,t0,t0+T);$('wbox').hidden=wh.length<2;if(wh.length<2)return;
+  const el=$('w'),W=el.clientWidth,Ht=el.clientHeight,pw=W/n,many=n>1,X=t=>(t-t0)/T*W;
+  const cs=wh.map(x=>x.c),mid=(Math.max(...cs)+Math.min(...cs))/2,rg=Math.max(6,Math.max(...cs)-Math.min(...cs)),TY=v=>46-(v-mid)/rg*36,ry=136;
+  const tx=(x,y,str,c='var(--ink)',w=700)=>`<text x="${Math.max(16,Math.min(W-16,x))}" y="${y}" text-anchor="middle" font-size="13" font-weight="${w}" fill="${c}" paint-order="stroke" stroke="var(--fill)" stroke-width="4" stroke-linejoin="round">${str}</text>`;
+  let o='';
+  for(let i=1;i<n;i++)o+=`<line x1="${i*pw}" x2="${i*pw}" y1="0" y2="${Ht}" stroke="var(--line)" stroke-width="1.5"/>`;
+  for(const x of wh)if(x.p>0&&x.t<t0+T)o+=`<rect x="${X(x.t).toFixed(1)}" y="${(ry-x.p*.36).toFixed(1)}" width="${(pw/24*(many?1:.86)).toFixed(2)}" height="${(x.p*.36).toFixed(1)}" fill="var(--wet)" opacity=".75"/>`;
+  o+=`<line x1="0" x2="${W}" y1="${ry}" y2="${ry}" stroke="var(--wet)"/><path d="${wh.map((x,i)=>(i?'L':'M')+X(x.t).toFixed(1)+' '+TY(x.c).toFixed(1)).join('')}" fill="none" stroke="var(--hot)" stroke-width="3" stroke-linejoin="round"/>`;
+  if(mk!=null)o+=`<line x1="${X(mk)}" x2="${X(mk)}" y1="0" y2="${ry}" stroke="#ff5533" stroke-width="2.5"/>`;
+  if(many)for(let i=0;i<n;i++){const t=t0+i*D,h=wh.filter(x=>x.t>=t&&x.t<t+D);if(h.length<12)continue;
+    const a=peak(h,x=>x.c),z=peak(h,x=>-x.c),pr=h.filter(x=>x.p!=null);
+    o+=tx(X(a.t),TY(a.c)-8,Math.round(a.c)+'°')+tx(X(z.t),TY(z.c)+17,Math.round(z.c)+'°');
+    if(pr.length)o+=tx(X(t+D/2),ry+15,Math.round(peak(pr,x=>x.p).p)+'%','var(--wet)');
+    o+=tx(X(t+D/2),Ht-8,q(t).toLocaleDateString('en-AU',{timeZone:'UTC',weekday:'short'}),'var(--soft)',500)}
+  else for(let k=3;k<24;k+=3){const t=t0+k*H,x=wh.find(x=>x.t===t),pr=wh.filter(x=>x.p!=null&&x.t>=t-H&&x.t<=t+H);
+    if(x)o+=tx(X(t),TY(x.c)-8,Math.round(x.c)+'°');if(pr.length)o+=tx(X(t),ry+15,Math.round(peak(pr,x=>x.p).p)+'%','var(--wet)');
+    o+=tx(X(t),Ht-8,(k%12||12)+(k<12?'am':'pm'),'var(--soft)',500)}
+  el.innerHTML=o;
+}
 const sc=e=>{const r=$('g').getBoundingClientRect();scrub=curve.t0+Math.max(0,Math.min(.9999,(e.clientX-r.left)/r.width))*curve.n*D;graph()};
-$('g').onpointerdown=e=>{if(!curve)return;$('g').setPointerCapture(e.pointerId);sc(e)};
-$('g').onpointermove=e=>{if(curve&&(e.buttons||e.pointerType==='mouse'))sc(e)};
-$('g').onpointerleave=e=>{if(e.pointerType==='mouse'&&curve){scrub=null;graph()}};
+for(const el of [$('g'),$('w')]){
+  el.onpointerdown=e=>{if(!curve)return;el.setPointerCapture(e.pointerId);sc(e)};
+  el.onpointermove=e=>{if(curve&&(e.buttons||e.pointerType==='mouse'))sc(e)};
+  el.onpointerleave=e=>{if(e.pointerType==='mouse'&&curve){scrub=null;graph()}};
+}
 
 /* ---- controls */
 const go=t=>{if(!cur||!isFinite(t))return;day=t;scrub=null;draw()};
